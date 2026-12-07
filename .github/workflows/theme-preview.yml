@@ -11,11 +11,17 @@
 # it to another base branch, deletes the theme. A store holds at most 20
 # themes; a push past that fails and reports so.
 #
+# A push to the default branch mirrors it the same way to the unpublished
+# theme "Fulldev <tag> <branch>" and reports it as the commit status
+# fulldev/theme-preview/base: what went live, where Sites's Start editing
+# opens and the bar starts a person's draft, since the live theme never
+# shows the bar. It is never deleted.
+#
 # The caller runs on pull_request_target (opened, synchronize, reopened,
 # edited, closed) without a branch filter, since GitHub skips pull_request
-# workflows while a pull request has a merge conflict; the job only uploads
-# the branch's files to Shopify, never runs them, and only for a branch of
-# the same repository. The caller grants `contents: read`,
+# workflows while a pull request has a merge conflict, and on push to its
+# default branch; the job only uploads the branch's files to Shopify, never
+# runs them, and only for a branch of the same repository. The caller grants `contents: read`,
 # `pull-requests: read` and `statuses: write`, and passes the store and the
 # repository secret SHOPIFY_CLI_THEME_TOKEN: a Theme Access password of that
 # store.
@@ -51,34 +57,47 @@ jobs:
     # A fork's pull request gets no secrets, and its branch is not Sites's;
     # an edit counts only where it moved the pull request to another base.
     if: >-
-      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'edited' || github.event.changes.base) }}
+      ${{ github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'edited' || github.event.changes.base)) }}
     runs-on: ${{ vars.CI_RUNNER || (github.event.repository.private == false && 'ubuntu-24.04') || inputs.runner }}
     timeout-minutes: 15
     # Each job waits its turn, none cancelled, and reads the pull request
-    # once it runs, so an older one never stops the newest.
+    # or branch once it runs, so an older one never stops the newest.
     concurrency:
-      group: theme-preview-${{ github.repository }}-${{ github.event.pull_request.number }}
+      group: theme-preview-${{ github.repository }}-${{ github.event.pull_request.number || 'base' }}
       queue: max
     env:
       SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
       SHOPIFY_FLAG_STORE: ${{ inputs.store }}
-      BRANCH: ${{ github.head_ref }}
-      SHA: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Empty on a push to the default branch.
       NUMBER: ${{ github.event.pull_request.number }}
+      CONTEXT: fulldev/theme-preview/${{ github.event.pull_request.number || 'base' }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_TOKEN: ${{ github.token }}
     steps:
       # The pull request as it is now, not as the event left it, as a rerun
       # of an older job would: a preview while it is open into the default
       # branch at this head, none once closed or moved, and nothing where a
-      # newer push runs its own job.
+      # newer push runs its own job. A push to the default branch, the same:
+      # only while the branch is at this commit.
       - name: Read the pull request
         id: now
         run: |
           if [ -z "$SHOPIFY_CLI_THEME_TOKEN" ]; then
             echo "::notice::No secret SHOPIFY_CLI_THEME_TOKEN, so no preview theme."
             echo "act=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$NUMBER" ]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/branches/$DEFAULT_BRANCH" --jq .commit.sha)
+            if [ "$BRANCH" = "$DEFAULT_BRANCH" ] && [ "$head" = "$SHA" ]; then
+              echo "act=push" >> "$GITHUB_OUTPUT"
+            else
+              echo "act=none" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER")
@@ -97,8 +116,14 @@ jobs:
         if: ${{ steps.now.outputs.act == 'push' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ env.SHA }}
           persist-credentials: false
+      # Shopify CLI applies a default environment from shopify.theme.toml,
+      # which the branch could use to publish its preview or name another
+      # store: the branch's own CLI settings never apply here.
+      - name: Drop the branch's Shopify CLI settings
+        if: ${{ steps.now.outputs.act == 'push' }}
+        run: find . -name shopify.theme.toml -delete
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ steps.now.outputs.act != 'none' }}
         with:
@@ -116,8 +141,13 @@ jobs:
           # same store never changes which one it is. A failed list, or two
           # themes with the prefix, fail the job rather than guess. The name
           # keeps a Sites branch's cms/<id> whole up to pull request #9999.
+          # The default branch's is "Fulldev <tag> ", no pull request's.
           tag=$(printf '%s' "$GITHUB_REPOSITORY_ID" | sha1sum | cut -c1-3)
-          prefix="#$NUMBER $tag "
+          if [ -n "$NUMBER" ]; then
+            prefix="#$NUMBER $tag "
+          else
+            prefix="Fulldev $tag "
+          fi
           name="$prefix$BRANCH"
           # Shopify takes a theme name of at most 50 characters.
           echo "name=${name:0:50}" >> "$GITHUB_OUTPUT"
@@ -134,7 +164,7 @@ jobs:
         if: ${{ steps.now.outputs.act == 'push' }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
-            -f state=pending -f context="fulldev/theme-preview/$NUMBER" \
+            -f state=pending -f context="$CONTEXT" \
             -f description="Building the preview theme" > /dev/null
       - name: Push the branch to its preview theme
         if: ${{ steps.now.outputs.act == 'push' }}
@@ -154,13 +184,13 @@ jobs:
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
-            -f state=success -f context="fulldev/theme-preview/$NUMBER" \
+            -f state=success -f context="$CONTEXT" \
             -f target_url="$url" -f description="Preview theme ready" > /dev/null
       - name: Report a failed push
         if: ${{ failure() && steps.now.outputs.act == 'push' }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
-            -f state=failure -f context="fulldev/theme-preview/$NUMBER" \
+            -f state=failure -f context="$CONTEXT" \
             -f description="The preview theme did not update" > /dev/null
       - name: Delete the preview theme
         if: ${{ steps.now.outputs.act == 'delete' && steps.theme.outputs.id != '' }}
@@ -175,10 +205,10 @@ jobs:
           # This workflow's newest status of the context, on every page, as
           # Sites reads it.
           state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$SHA/statuses?per_page=100" |
-            jq -s -r --arg context "fulldev/theme-preview/$NUMBER" \
+            jq -s -r --arg context "$CONTEXT" \
               '[add[] | select(.context == $context and .creator.login == "github-actions[bot]")][0].state // empty')
           if [ "$state" = success ]; then
             gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
-              -f state=error -f context="fulldev/theme-preview/$NUMBER" \
+              -f state=error -f context="$CONTEXT" \
               -f description="Preview theme removed" > /dev/null
           fi
