@@ -4,8 +4,8 @@
 # repository, mirrors the branch to an unpublished theme named after the
 # pull request and the repository, "#<number> <tag> <branch>" (Sites's
 # branches are cms/<id>, which the bar reads from the end of the name), and
-# reports the theme's preview link as the commit status
-# fulldev/theme-preview/<number>. Only that pull request's theme is updated
+# reports the theme's preview link, once Shopify serves that commit
+# there, as the commit status fulldev/theme-preview/<number>. Only that pull request's theme is updated
 # or deleted, so a merchant's own themes and other pull requests' previews,
 # also another repository's on the same store, stay. Closing the pull request, or moving
 # it to another base branch, deletes the theme. A store holds at most 20
@@ -168,11 +168,15 @@ jobs:
             -f description="Building the preview theme" > /dev/null
       - name: Push the branch to its preview theme
         if: ${{ steps.now.outputs.act == 'push' }}
+        id: push
         working-directory: ${{ inputs.path }}
         env:
           NAME: ${{ steps.theme.outputs.name }}
           ID: ${{ steps.theme.outputs.id }}
         run: |
+          # An alternate home page only preview themes have, showing the
+          # commit, so the next step sees which version Shopify serves.
+          printf '%s%s' '{% layout none %}' "$SHA" > templates/index.fulldev-revision.liquid
           if [ -n "$ID" ]; then
             shopify theme push --theme "$ID" --json > "$RUNNER_TEMP/push.json"
           else
@@ -183,9 +187,52 @@ jobs:
             echo "Shopify CLI answered no preview link." >&2
             exit 1
           fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      # Shopify serves a pushed theme minutes after the push answers: until
+      # then its preview shows an error or the live theme, also the old
+      # version now and then. Ready once three requests in a row, as a new
+      # visitor, get this commit; after eight minutes, on a store that asks
+      # a password, or once a newer commit waits to push, the link goes out
+      # as it is.
+      - name: Wait until Shopify serves this commit
+        if: ${{ steps.now.outputs.act == 'push' }}
+        env:
+          URL: ${{ steps.push.outputs.url }}
+        run: |
+          seen=0
+          while [ "$SECONDS" -lt 480 ]; do
+            if [ -n "$NUMBER" ]; then
+              head=$(timeout 10 gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .head.sha || echo "$SHA")
+            else
+              head=$(timeout 10 gh api "repos/$GITHUB_REPOSITORY/branches/$DEFAULT_BRANCH" --jq .commit.sha || echo "$SHA")
+            fi
+            if [ "$head" != "$SHA" ]; then exit 0; fi
+            rm -f "$RUNNER_TEMP/cookies"
+            page=$(curl -sL --max-time 20 -c "$RUNNER_TEMP/cookies" -b "$RUNNER_TEMP/cookies" \
+              -w '\n%{url_effective}' "$URL&view=fulldev-revision" || true)
+            case "${page##*$'\n'}" in
+              */password*)
+                echo "::notice::The store asks a password, so the preview is not checked."
+                exit 0
+                ;;
+            esac
+            if [ "$(printf '%s' "${page%$'\n'*}" | tr -d '[:space:]')" = "$SHA" ]; then
+              seen=$((seen + 1))
+              if [ "$seen" -ge 3 ]; then exit 0; fi
+            else
+              seen=0
+            fi
+            sleep 10
+          done
+          echo "::warning::Shopify did not serve this commit on the preview theme within eight minutes."
+      - name: Report ready
+        if: ${{ steps.now.outputs.act == 'push' }}
+        env:
+          URL: ${{ steps.push.outputs.url }}
+        run: |
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
             -f state=success -f context="$CONTEXT" \
-            -f target_url="$url" -f description="Preview theme ready" > /dev/null
+            -f target_url="$URL" -f description="Preview theme ready" > /dev/null
       - name: Report a failed push
         if: ${{ failure() && steps.now.outputs.act == 'push' }}
         run: |
