@@ -118,6 +118,12 @@ jobs:
         with:
           ref: ${{ env.SHA }}
           persist-credentials: false
+      # Shopify CLI applies a default environment from shopify.theme.toml,
+      # which the branch could use to publish its preview or name another
+      # store: the branch's own CLI settings never apply here.
+      - name: Drop the branch's Shopify CLI settings
+        if: ${{ steps.now.outputs.act == 'push' }}
+        run: find . -name shopify.theme.toml -delete
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ steps.now.outputs.act != 'none' }}
         with:
