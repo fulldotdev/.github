@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "What every repository shares: one weekly run, the Dependency Dashboard, security fixes at once, and the shared CI pins following main.",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Amsterdam",
+  "schedule": ["before 7am on monday"],
+  "rangeStrategy": "bump",
+  "minimumReleaseAge": "2 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 5,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "schedule": ["at any time"],
+    "minimumReleaseAge": null,
+    "labels": ["security"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 7am on monday"]
+  },
+  "packageRules": [
+    {
+      "description": "A major can break, and checks do not see visual changes: each gets its own PR for an agent, and a person merges it.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "labels": ["agent"]
+    },
+    {
+      "description": "Callers pin fulldotdev/.github to a reviewed commit of its main, written as `@<sha> # main`. A newer reviewed commit merges by itself; any other change to a workflow still needs review.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["fulldotdev/.github"],
+      "matchUpdateTypes": ["digest"],
+      "groupName": "shared CI",
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null,
+      "automerge": true
+    }
+  ]
+}

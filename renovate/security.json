@@ -1,0 +1,13 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Repositories that only take security fixes, such as sites on an older template, Shopify themes and apps: no routine updates, security fixes at once, the lockfile refreshed weekly, and the shared CI pins.",
+  "extends": ["github>fulldotdev/.github//renovate/default"],
+  "packageRules": [
+    {
+      "description": "No routine updates; vulnerabilityAlerts still opens the security fixes.",
+      "matchManagers": ["npm", "nodenv", "nvm"],
+      "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest"],
+      "enabled": false
+    }
+  ]
+}

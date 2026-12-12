@@ -2,7 +2,7 @@
 
 Organization-wide GitHub defaults and reusable workflows. Repositories own their package scripts, assertions and enabled categories. These workflows own execution and time limits; they are not inherited automatically.
 
-Callers pin a full commit SHA from `main` after the shared workflow PR is merged.
+Callers pin a full commit SHA from `main` after the shared workflow PR is merged, written as `@<sha> # main`, so Renovate moves the pin to each newer commit of `main`.
 
 Shared Linux jobs use GitHub's `ubuntu-24.04` for public repositories and the caller's Blacksmith runner for private repositories, by default `blacksmith-2vcpu-ubuntu-2404`, which bills a site's one-minute check at the lowest x64 rate; a caller picks a larger one only for a longer job, such as Fulldev's unit tests. ARM runs these checks over twice as slowly and has no Chrome for Puppeteer, so it suits only jobs that wait, such as Review. To switch a project, set the repository Actions variable `CI_RUNNER` to `ubuntu-24.04` or a Blacksmith Linux runner label in GitHub's Settings → Secrets and variables → Actions → Variables. Clearing it restores the default. Commands, checks and browser coverage stay the same; native macOS jobs keep their own runners. This requires callers pinned to a revision that supports `CI_RUNNER`.
 
@@ -58,3 +58,5 @@ jobs:
           app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 ```
+
+Renovate keeps dependencies and these pins up to date with the presets in [renovate](renovate). A repository picks its category in its `renovate.json`, such as `{"extends": ["github>fulldotdev/.github//renovate/site"]}`. `site` is for websites on the current astro-template: every patch and minor update, from 1.0 up, lands in one weekly PR that merges by itself once Check and Review pass, as does the weekly lockfile refresh. `security` is for repositories that only take security fixes, such as sites on an older template, Shopify themes and apps. Both run on Monday morning, open security fixes at once, keep a Dependency Dashboard issue and move the pin of this repository to the newest commit of `main`, which merges by itself, because that commit was reviewed here; any other workflow change still needs review. Majors, and in `site` minors below 1.0, get their own PR with the `agent` label: an agent makes it pass and a person merges it, because checks do not catch visual changes. Renovate opens no PR for a vulnerability in a nested pnpm dependency: the lockfile refresh fixes those within the parent's range, and an agent handles the rest of GitHub's alerts, by updating the parent or adding an override. [The test](tests/renovate.test.mjs) keeps every preset from merging a major by itself.
