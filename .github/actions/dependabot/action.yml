@@ -7,7 +7,7 @@ description: >-
   branch's file runs, and never check out the PR.
 inputs:
   app-client-id:
-    description: The organization's GitHub App client ID (vars.RELEASE_APP_CLIENT_ID).
+    description: Fulldotdev Bot's client ID (vars.RELEASE_APP_CLIENT_ID).
     default: ""
   app-private-key:
     description: Its private key (secrets.RELEASE_APP_PRIVATE_KEY). The app's token makes the merge start the workflows on main, which GITHUB_TOKEN's would not.
@@ -22,7 +22,7 @@ runs:
         HAS_KEY: ${{ inputs.app-private-key != '' }}
       run: |
         if [ -z "$CLIENT_ID" ] || [ "$HAS_KEY" != "true" ]; then
-          echo "::error::Auto-merge needs the organization's RELEASE_APP_CLIENT_ID variable and RELEASE_APP_PRIVATE_KEY secret in this repository."
+          echo "::error::Auto-merge needs Fulldotdev Bot's RELEASE_APP_CLIENT_ID variable and RELEASE_APP_PRIVATE_KEY secret in this repository."
           exit 1
         fi
     - name: Create app token
