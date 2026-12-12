@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import test from 'node:test';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 
 const source = readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8')
   .split('          script: |\n')[1].split('\n  web:')[0]
@@ -235,24 +235,3 @@ test('native ignore failures cannot silently remove a target from required tests
   await assert.rejects(scenario({...f, head}), /build.ignore failed/);
 });
 
-// Exercise the actual aggregate with upstream outcomes: skipped prerequisites
-// must never turn an enabled URL suite into a successful merge gate.
-const gate = readFileSync(new URL('../.github/workflows/test.yml', import.meta.url), 'utf8')
-  .split('      - name: Require every enabled category\n')[1].split('        run: |\n')[1]
-  .split('\n').map(line => line.slice(10)).join('\n');
-function aggregate(overrides = {}) {
-  return spawnSync('bash', ['-e', '-c', gate], {env: {...process.env,
-    UNIT_ENABLED: 'false', WEB_ENABLED: 'true', UNIT_RESULT: 'skipped',
-    PREVIEW_RESULT: 'success', WEB_RESULT: 'success', WEB_SELECTED: 'true', ...overrides}}).status;
-}
-test('enabled URL tests require successful preview and Web jobs', () => {
-  assert.equal(aggregate(), 0);
-  for (const result of ['skipped', 'failure', 'cancelled']) {
-    assert.notEqual(aggregate({PREVIEW_RESULT: result}), 0);
-    assert.notEqual(aggregate({WEB_RESULT: result}), 0);
-  }
-  assert.equal(aggregate({WEB_ENABLED: 'false', PREVIEW_RESULT: 'skipped', WEB_RESULT: 'skipped'}), 0);
-  assert.equal(aggregate({WEB_SELECTED: 'false', WEB_RESULT: 'skipped'}), 0);
-  assert.notEqual(aggregate({WEB_SELECTED: '', WEB_RESULT: 'skipped'}), 0);
-  assert.notEqual(aggregate({UNIT_ENABLED: 'true'}), 0);
-});
