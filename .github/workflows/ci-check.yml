@@ -18,7 +18,7 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       install: false
-      command: node --test tests/*.test.mjs
+      command: node --test tests/*.test.mjs && npx --yes --package renovate@45.28.5 renovate-config-validator --strict --no-global renovate/*.json
 
   review:
     name: Review

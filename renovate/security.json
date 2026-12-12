@@ -1,13 +1,31 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Repositories that only take security fixes, such as sites on an older template, Shopify themes and apps: no routine updates, security fixes at once, the lockfile refreshed weekly, and the shared CI pins.",
-  "extends": ["github>fulldotdev/.github//renovate/default"],
+  "description": "Repositories that only take security fixes, such as sites on an older template, Shopify themes and apps: security fixes merge by themselves as patch and minor steps, the lockfile refresh waits for a person, and the shared CI pins follow main.",
+  "extends": ["./default"],
   "packageRules": [
     {
-      "description": "No routine updates; vulnerabilityAlerts still opens the security fixes.",
-      "matchManagers": ["npm", "nodenv", "nvm"],
-      "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest"],
+      "description": "No routine updates in any ecosystem; vulnerabilityAlerts still opens the security fixes.",
+      "matchUpdateTypes": ["major", "minor", "patch", "pin", "pinDigest", "digest", "replacement"],
       "enabled": false
+    },
+    {
+      "description": "The shared CI pins stay on.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["fulldotdev/.github"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": true
+    },
+    {
+      "description": "Security fixes merge by themselves as patch and minor steps, as Dependabot's did.",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      "description": "Below 1.0 or from a pre-release, a security fix waits for an agent.",
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchCurrentVersion": "/^0\\.|-/",
+      "automerge": false,
+      "addLabels": ["agent"]
     }
   ]
 }

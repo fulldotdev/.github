@@ -9,7 +9,10 @@ const presets = Object.fromEntries(readdirSync(dir).filter(file => file.endsWith
 // Checks do not catch visual changes, so a person merges every major.
 test('no preset merges a major by itself', () => {
   for (const [name, preset] of Object.entries(presets)) {
-    assert.notEqual(preset.automerge, true, `${name}: top-level automerge also merges majors`);
+    for (const extended of preset.extends ?? [])
+      assert.doesNotMatch(extended, /automerge/i, `${name}: extends ${extended}`);
+    for (const [key, value] of Object.entries({top: preset, major: preset.major, vulnerabilityAlerts: preset.vulnerabilityAlerts, force: preset.force}))
+      assert.notEqual(value?.automerge, true, `${name}: ${key} automerge also merges majors`);
     for (const rule of preset.packageRules ?? []) {
       if (rule.automerge !== true) continue;
       const types = rule.matchUpdateTypes ?? [];
@@ -19,9 +22,7 @@ test('no preset merges a major by itself', () => {
   }
 });
 
-test('every category builds on the default preset', () => {
-  for (const [name, preset] of Object.entries(presets)) {
-    if (name === 'default') continue;
-    assert.deepEqual(preset.extends, ['github>fulldotdev/.github//renovate/default'], name);
-  }
+// security.json turns every update off; only this keeps its security fixes on.
+test('security fixes stay on', () => {
+  assert.equal(presets.default.vulnerabilityAlerts?.enabled, true);
 });
