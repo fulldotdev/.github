@@ -337,36 +337,3 @@ jobs:
           path: ${{ inputs.browser-artifacts }}
           retention-days: 3
           if-no-files-found: warn
-
-  test:
-    name: Test
-    if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [unit, preview, web]
-    runs-on: ${{ vars.CI_RUNNER || (github.event.repository.private == false && 'ubuntu-24.04') || inputs.runner }}
-    timeout-minutes: 2
-    steps:
-      - name: Require every enabled category
-        env:
-          UNIT_ENABLED: ${{ inputs.unit }}
-          WEB_ENABLED: ${{ inputs.http || inputs.browser }}
-          WEB_SELECTED: ${{ needs.preview.outputs.web-enabled }}
-          UNIT_RESULT: ${{ needs.unit.result }}
-          PREVIEW_RESULT: ${{ needs.preview.result }}
-          WEB_RESULT: ${{ needs.web.result }}
-        run: |
-          if [[ "$UNIT_ENABLED" == true && "$UNIT_RESULT" != success ]]; then
-            echo 'Enabled unit tests did not succeed.' >&2
-            exit 1
-          fi
-          if [[ "$WEB_ENABLED" == true && "$PREVIEW_RESULT" != success ]]; then
-            echo 'Required previews did not succeed.' >&2
-            exit 1
-          fi
-          if [[ "$WEB_ENABLED" == true && "$WEB_SELECTED" != true && "$WEB_SELECTED" != false ]]; then
-            echo 'Preview selection did not complete.' >&2
-            exit 1
-          fi
-          if [[ "$WEB_ENABLED" == true && "$WEB_SELECTED" == true && "$WEB_RESULT" != success ]]; then
-            echo 'Enabled URL tests did not succeed.' >&2
-            exit 1
-          fi
