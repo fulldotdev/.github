@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Websites on the current astro-template: every patch and minor update in one weekly PR that merges by itself once Check and Review pass, as do the lockfile refresh and security fixes.",
+  "extends": ["./default"],
+  "lockFileMaintenance": {
+    "automerge": true
+  },
+  "packageRules": [
+    {
+      "description": "Routine: patch and minor steps.",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "matchManagers": ["npm", "nodenv", "nvm"],
+      "groupName": "routine updates",
+      "automerge": true
+    },
+    {
+      "description": "Below 1.0 a minor step may break: its own PR for an agent.",
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "/^0\\./",
+      "groupName": null,
+      "automerge": false,
+      "addLabels": ["agent"]
+    },
+    {
+      "description": "From a pre-release, any step may break: its own PR for an agent.",
+      "matchCurrentVersion": "/-/",
+      "groupName": null,
+      "automerge": false,
+      "addLabels": ["agent"]
+    }
+  ]
+}

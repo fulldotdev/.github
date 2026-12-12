@@ -1,0 +1,47 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "What every repository shares: routine work on Monday, security fixes at once, the Dependency Dashboard, and the shared CI pins following main.",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Amsterdam",
+  "schedule": ["on monday"],
+  "rangeStrategy": "bump",
+  "minimumReleaseAge": "2 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 5,
+  "vulnerabilityAlerts": {
+    "description": "Security fixes open at once. pnpm installs nothing younger than a day, so neither does Renovate.",
+    "enabled": true,
+    "schedule": ["at any time"],
+    "minimumReleaseAge": "1 day",
+    "addLabels": ["security"]
+  },
+  "lockFileMaintenance": {
+    "description": "Refreshes dependencies within their ranges, which fixes most nested security alerts. pnpm itself holds back releases younger than a day.",
+    "enabled": true,
+    "schedule": ["on monday"],
+    "minimumReleaseAge": null
+  },
+  "packageRules": [
+    {
+      "description": "A major can break, and checks do not see visual changes: each gets its own PR for an agent, and a person merges it.",
+      "matchUpdateTypes": ["major"],
+      "automerge": false,
+      "addLabels": ["agent"]
+    },
+    {
+      "description": "Only widen the Node.js engine range; raising its lower bound on every release would only add noise.",
+      "matchDepTypes": ["engines"],
+      "rangeStrategy": "widen"
+    },
+    {
+      "description": "Callers pin fulldotdev/.github to a reviewed commit of its main, written as `@<sha> # main`. A newer reviewed commit merges by itself; any other change to a workflow still needs review.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["fulldotdev/.github"],
+      "matchUpdateTypes": ["digest"],
+      "groupName": "shared CI",
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null,
+      "automerge": true
+    }
+  ]
+}
